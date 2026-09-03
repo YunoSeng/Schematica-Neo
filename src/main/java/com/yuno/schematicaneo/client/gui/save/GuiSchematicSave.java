@@ -4,6 +4,7 @@ import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.resources.I18n;
+import net.minecraft.util.ChatComponentTranslation;
 
 import com.github.lunatrius.core.client.gui.GuiScreenBase;
 import com.github.lunatrius.core.util.vector.Vector3i;
@@ -157,6 +158,11 @@ public class GuiSchematicSave extends GuiScreenBase {
             if (SchematicFormat.writeToFile(output, ClientProxy.schematic.getSchematic(), this.mc.theWorld)) {
                 this.filename = "";
                 this.tfFilename.setText("");
+                if (this.mc.thePlayer != null) {
+                    this.mc.thePlayer.addChatMessage(new ChatComponentTranslation(
+                        Names.Command.Save.Message.SAVE_SUCCESSFUL,
+                        output.getAbsolutePath()));
+                }
             }
         } catch (Exception e) {
             Reference.logger.error("Could not save the edited schematic!", e);

@@ -251,6 +251,8 @@ public final class Names {
             public static final String VISIBILITY_BLOCK_TITLE = "schematicaneo.gui.visibility.block.title";
             public static final String VISIBILITY_BLOCK_HELP = "schematicaneo.gui.visibility.block.help";
             public static final String VISIBILITY_BLOCK_METADATA = "schematicaneo.gui.visibility.block.metadata";
+            public static final String VISIBILITY_BLOCK_SELECTED = "schematicaneo.gui.visibility.block.selected";
+            public static final String VISIBILITY_BLOCK_NONE = "schematicaneo.gui.visibility.block.none";
             public static final String CONFIG = "schematicaneo.gui.config";
             public static final String CONFIG_RESTART_WARNING = "schematicaneo.gui.config.restartWarning";
             public static final String PRINT_SPEED_PREFIX = "schematicaneo.gui.printSpeed.";

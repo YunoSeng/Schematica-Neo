@@ -1,6 +1,8 @@
 package com.yuno.schematicaneo.client.gui.save;
 
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 
 import com.yuno.schematicaneo.client.handler.SchematicEditorHandler;
 import com.yuno.schematicaneo.reference.Names;
@@ -108,6 +110,7 @@ public class GuiSchematicReplaceConfig extends GuiScreen {
         this.fontRendererObj.drawString(I18n.format(Names.Gui.Editor.REPLACE_METADATA), this.left + 8, this.top + 35, 0x404040);
         this.fontRendererObj.drawString(I18n.format(Names.Gui.Editor.REPLACE_TARGET), this.left + 8, this.top + 21, 0x404040);
         this.metadataField.drawTextBox();
+        updatePreviewFromField();
         for (int row = 0; row < 4; row++) {
             for (int column = 0; column < 9; column++) {
                 int x = this.left + 7 + column * SLOT;
@@ -120,12 +123,7 @@ public class GuiSchematicReplaceConfig extends GuiScreen {
         if (target != null) {
             try {
                 ItemStack targetStack = new ItemStack(target, 1, this.editor.getReplaceMetadata());
-                ITEM_RENDERER.renderItemAndEffectIntoGUI(
-                    this.fontRendererObj,
-                    this.mc.getTextureManager(),
-                    targetStack,
-                    this.left + 61,
-                    this.top + 16);
+                renderItem(targetStack, this.left + 61, this.top + 16);
                 this.fontRendererObj.drawString(targetStack.getDisplayName(), this.left + 82, this.top + 21, 0x404040);
             } catch (Exception ignored) {
                 this.editor.setReplaceTarget(target, 0);
@@ -141,10 +139,28 @@ public class GuiSchematicReplaceConfig extends GuiScreen {
             int displayColumn = slot < 9 ? slot : (slot - 9) % 9;
             int x = this.left + 8 + displayColumn * SLOT;
             int y = this.top + 66 + displayRow * SLOT + (displayRow == 3 ? 4 : 0);
-            ITEM_RENDERER.renderItemAndEffectIntoGUI(this.fontRendererObj, this.mc.getTextureManager(), stack, x, y);
+            renderItem(stack, x, y);
         }
         RenderHelper.disableStandardItemLighting();
         super.drawScreen(mouseX, mouseY, partialTicks);
+    }
+
+    private void updatePreviewFromField() {
+        Block target = this.editor.getReplaceBlock();
+        if (target == null) return;
+        int metadata = 0;
+        try {
+            metadata = Integer.parseInt(this.metadataField.getText());
+        } catch (NumberFormatException ignored) {}
+        this.editor.setReplaceTarget(target, Math.max(0, metadata));
+    }
+
+    private void renderItem(ItemStack stack, int x, int y) {
+        GL11.glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+        GL11.glEnable(GL12.GL_RESCALE_NORMAL);
+        ITEM_RENDERER.renderItemAndEffectIntoGUI(this.fontRendererObj, this.mc.getTextureManager(), stack, x, y);
+        GL11.glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+        GL11.glDisable(GL12.GL_RESCALE_NORMAL);
     }
 
     private int getInventorySlot(int mouseX, int mouseY) {

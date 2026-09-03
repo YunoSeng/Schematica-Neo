@@ -16,6 +16,8 @@ import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 
 public class GuiSchematicVisibleBlock extends GuiScreen {
 
@@ -25,6 +27,7 @@ public class GuiSchematicVisibleBlock extends GuiScreen {
     private int left;
     private int top;
     private GuiTextField metadataField;
+    private ItemStack selectedStack;
 
     public GuiSchematicVisibleBlock(GuiScreen parent) {
         this.parent = parent;
@@ -38,6 +41,7 @@ public class GuiSchematicVisibleBlock extends GuiScreen {
         this.metadataField.setMaxStringLength(10);
         this.metadataField.setText(Integer.toString(
             ClientProxy.schematic == null ? 0 : Math.max(0, ClientProxy.schematic.visibilityMetadata)));
+        updateSelectedStack();
         this.buttonList.add(new GuiButton(1, this.left + 126, this.top + 29, 42, 20, I18n.format(Names.Gui.DONE)));
     }
 
@@ -66,6 +70,7 @@ public class GuiSchematicVisibleBlock extends GuiScreen {
             ClientProxy.schematic.visibilityMetadata = Math.max(0, stack.getItemDamage());
             ClientProxy.schematic.visibilityMode = SchematicWorld.VISIBILITY_BLOCK;
             ClientProxy.schematic.isRenderingLayer = false;
+            this.selectedStack = new ItemStack(block, 1, ClientProxy.schematic.visibilityMetadata);
             this.metadataField.setText(Integer.toString(ClientProxy.schematic.visibilityMetadata));
             RendererSchematicGlobal.INSTANCE.refresh();
         }
@@ -93,7 +98,17 @@ public class GuiSchematicVisibleBlock extends GuiScreen {
         drawDefaultBackground();
         drawRect(this.left, this.top, this.left + 176, this.top + 150, 0xFFC6C6C6);
         this.fontRendererObj.drawString(I18n.format(Names.Gui.Control.VISIBILITY_BLOCK_TITLE), this.left + 8, this.top + 8, 0x404040);
+        this.fontRendererObj.drawString(I18n.format(Names.Gui.Control.VISIBILITY_BLOCK_SELECTED), this.left + 8, this.top + 21, 0x404040);
         this.fontRendererObj.drawString(I18n.format(Names.Gui.Control.VISIBILITY_BLOCK_METADATA), this.left + 8, this.top + 35, 0x404040);
+        RenderHelper.enableGUIStandardItemLighting();
+        updateSelectedStackFromField();
+        if (this.selectedStack != null) {
+            renderItem(this.selectedStack, this.left + 60, this.top + 15);
+            this.fontRendererObj.drawString(this.selectedStack.getDisplayName(), this.left + 82, this.top + 21, 0x404040);
+        } else {
+            this.fontRendererObj.drawString(I18n.format(Names.Gui.Control.VISIBILITY_BLOCK_NONE), this.left + 60, this.top + 21, 0x777777);
+        }
+        RenderHelper.disableStandardItemLighting();
         for (int row = 0; row < 4; row++) for (int column = 0; column < 9; column++) {
             int x = this.left + 7 + column * SLOT;
             int y = this.top + 68 + row * SLOT + (row == 3 ? 4 : 0);
@@ -107,11 +122,19 @@ public class GuiSchematicVisibleBlock extends GuiScreen {
             int column = slot < 9 ? slot : (slot - 9) % 9;
             int x = this.left + 8 + column * SLOT;
             int y = this.top + 69 + row * SLOT + (row == 3 ? 4 : 0);
-            ITEM_RENDERER.renderItemAndEffectIntoGUI(this.fontRendererObj, this.mc.getTextureManager(), stack, x, y);
+            renderItem(stack, x, y);
         }
         RenderHelper.disableStandardItemLighting();
         this.metadataField.drawTextBox();
         super.drawScreen(mouseX, mouseY, partialTicks);
+    }
+
+    private void renderItem(ItemStack stack, int x, int y) {
+        GL11.glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+        GL11.glEnable(GL12.GL_RESCALE_NORMAL);
+        ITEM_RENDERER.renderItemAndEffectIntoGUI(this.fontRendererObj, this.mc.getTextureManager(), stack, x, y);
+        GL11.glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+        GL11.glDisable(GL12.GL_RESCALE_NORMAL);
     }
 
     private int getSlot(int mouseX, int mouseY) {
@@ -125,15 +148,51 @@ public class GuiSchematicVisibleBlock extends GuiScreen {
     }
 
     private void applyMetadata() {
-        int metadata = 0;
-        try {
-            metadata = Integer.parseInt(this.metadataField.getText());
-        } catch (NumberFormatException ignored) {}
+        int metadata = getMetadataFromField();
         metadata = Math.max(0, metadata);
         this.metadataField.setText(Integer.toString(metadata));
         if (ClientProxy.schematic != null && ClientProxy.schematic.visibilityMetadata != metadata) {
             ClientProxy.schematic.visibilityMetadata = metadata;
+            updateSelectedStack();
             RendererSchematicGlobal.INSTANCE.refresh();
+        }
+    }
+
+    private int getMetadataFromField() {
+        try {
+            return Integer.parseInt(this.metadataField.getText());
+        } catch (NumberFormatException ignored) {
+            return 0;
+        }
+    }
+
+    private void updateSelectedStackFromField() {
+        if (ClientProxy.schematic == null || ClientProxy.schematic.visibilityBlock == null) {
+            this.selectedStack = null;
+            return;
+        }
+        try {
+            this.selectedStack = new ItemStack(
+                ClientProxy.schematic.visibilityBlock,
+                1,
+                Math.max(0, getMetadataFromField()));
+        } catch (Exception ignored) {
+            this.selectedStack = null;
+        }
+    }
+
+    private void updateSelectedStack() {
+        if (ClientProxy.schematic == null || ClientProxy.schematic.visibilityBlock == null) {
+            this.selectedStack = null;
+        } else {
+            try {
+                this.selectedStack = new ItemStack(
+                    ClientProxy.schematic.visibilityBlock,
+                    1,
+                    Math.max(0, ClientProxy.schematic.visibilityMetadata));
+            } catch (Exception ignored) {
+                this.selectedStack = null;
+            }
         }
     }
 
