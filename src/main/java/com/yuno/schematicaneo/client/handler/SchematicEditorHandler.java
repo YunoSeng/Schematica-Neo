@@ -5,8 +5,11 @@ import org.lwjgl.input.Keyboard;
 import com.yuno.schematicaneo.api.ISchematic;
 import com.yuno.schematicaneo.client.renderer.RendererSchematicGlobal;
 import com.yuno.schematicaneo.client.world.SchematicWorld;
+import com.yuno.schematicaneo.nbt.NBTConversionException;
+import com.yuno.schematicaneo.nbt.NBTHelper;
 import com.yuno.schematicaneo.proxy.ClientProxy;
 import com.yuno.schematicaneo.reference.Names;
+import com.yuno.schematicaneo.reference.Reference;
 import com.yuno.schematicaneo.world.storage.Schematic;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -15,7 +18,6 @@ import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.init.Blocks;
-import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.ChatComponentText;
@@ -45,7 +47,7 @@ public class SchematicEditorHandler {
     private boolean selectSchematic = false;
     private int minX, minY, minZ, maxX, maxY, maxZ;
     private boolean hasSelection;
-    private Clipboard clipboard;
+    private Schematic clipboard;
     private int pasteX, pasteY, pasteZ;
     private boolean pastePreview;
     private int replaceMode;
@@ -54,16 +56,6 @@ public class SchematicEditorHandler {
     private boolean cornerSelectionEnabled;
     private int cornerAX, cornerAY, cornerAZ, cornerBX, cornerBY, cornerBZ;
     private SchematicWorld clipboardWorld;
-
-    private static class Clipboard {
-        final Block[][][] blocks;
-        final byte[][][] metadata;
-
-        Clipboard(int width, int height, int length) {
-            this.blocks = new Block[width][height][length];
-            this.metadata = new byte[width][height][length];
-        }
-    }
 
     private static class ReplaceTarget {
         final Block block;
@@ -201,15 +193,15 @@ public class SchematicEditorHandler {
     }
 
     public int getClipboardWidth() {
-        return this.clipboard == null ? 0 : this.clipboard.blocks.length;
+        return this.clipboard == null ? 0 : this.clipboard.getWidth();
     }
 
     public int getClipboardHeight() {
-        return this.clipboard == null ? 0 : this.clipboard.blocks[0].length;
+        return this.clipboard == null ? 0 : this.clipboard.getHeight();
     }
 
     public int getClipboardLength() {
-        return this.clipboard == null ? 0 : this.clipboard.blocks[0][0].length;
+        return this.clipboard == null ? 0 : this.clipboard.getLength();
     }
 
     public int getPasteX() { return this.pasteX; }
@@ -451,49 +443,75 @@ public class SchematicEditorHandler {
         int width = this.maxX - this.minX + 1;
         int height = this.maxY - this.minY + 1;
         int length = this.maxZ - this.minZ + 1;
-        Clipboard result = new Clipboard(width, height, length);
-        SchematicWorld schematicWorld = ClientProxy.schematic;
-        for (int x = 0; x < width; x++) {
-            for (int y = 0; y < height; y++) {
-                for (int z = 0; z < length; z++) {
-                    int worldX = this.minX + x;
-                    int worldY = this.minY + y;
-                    int worldZ = this.minZ + z;
-                    Block block;
-                    int metadata;
-                    if (this.selectSchematic && schematicWorld != null) {
-                        int sx = worldX - schematicWorld.position.x;
-                        int sy = worldY - schematicWorld.position.y;
-                        int sz = worldZ - schematicWorld.position.z;
-                        block = schematicWorld.getSchematic().getBlock(sx, sy, sz);
-                        metadata = schematicWorld.getSchematic().getBlockMetadata(sx, sy, sz);
-                        if (cut) schematicWorld.getSchematic().setBlock(sx, sy, sz, Blocks.air, 0);
-                    } else {
-                        block = this.minecraft.theWorld.getBlock(worldX, worldY, worldZ);
-                        metadata = this.minecraft.theWorld.getBlockMetadata(worldX, worldY, worldZ);
+        SchematicWorld world = this.selectSchematic ? ClientProxy.schematic : null;
+        if (this.selectSchematic && world == null) {
+            message(Names.Gui.Editor.CHAT_NO_SCHEMATIC);
+            return;
+        }
+        final int startX = this.minX - (world == null ? 0 : world.position.x);
+        final int startY = this.minY - (world == null ? 0 : world.position.y);
+        final int startZ = this.minZ - (world == null ? 0 : world.position.z);
+        final Schematic result = new Schematic(null, width, height, length);
+        try {
+            final ISchematic source = world == null ? null : world.getSchematic();
+            for (int x = 0; x < width; x++) {
+                for (int y = 0; y < height; y++) {
+                    for (int z = 0; z < length; z++) {
+                        int sx = startX + x, sy = startY + y, sz = startZ + z;
+                        Block block = source == null ? this.minecraft.theWorld.getBlock(sx, sy, sz)
+                            : source.getBlock(sx, sy, sz);
+                        int meta = source == null ? this.minecraft.theWorld.getBlockMetadata(sx, sy, sz)
+                            : source.getBlockMetadata(sx, sy, sz);
+                        if (!result.setBlock(x, y, z, block, meta)) {
+                            throw new IllegalStateException("Cannot copy an unregistered block");
+                        }
+                        if (source == null && block != null && block.hasTileEntity(meta)) {
+                            copyTile(this.minecraft.theWorld.getTileEntity(sx, sy, sz), result, -startX, -startY, -startZ);
+                        }
                     }
-                    result.blocks[x][y][z] = block;
-                    result.metadata[x][y][z] = (byte) metadata;
                 }
             }
+            if (source != null) {
+                for (TileEntity tile : source.getTileEntities()) {
+                    int x = tile.xCoord - startX, y = tile.yCoord - startY, z = tile.zCoord - startZ;
+                    if (x >= 0 && x < width && y >= 0 && y < height && z >= 0 && z < length) {
+                        copyTile(tile, result, -startX, -startY, -startZ);
+                    }
+                }
+            }
+            // Only cut the source after every tile and the preview have been copied successfully.
+            this.clipboardWorld = new SchematicWorld(result);
+            this.clipboard = result;
+        } catch (NBTConversionException | RuntimeException e) {
+            Reference.logger.error("Could not copy selection", e);
+            message(Names.Gui.Editor.CHAT_COPY_FAILED);
+            return;
         }
-        this.clipboard = result;
-        this.clipboardWorld = createClipboardWorld(result);
-        if (cut && this.selectSchematic) refresh();
-        message(cut ? Names.Gui.Editor.CHAT_CUT : Names.Gui.Editor.CHAT_COPY, width, height, length);
+        if (cut && world != null) {
+            ISchematic source = world.getSchematic();
+            for (TileEntity tile : result.getTileEntities()) {
+                source.removeTileEntity(startX + tile.xCoord, startY + tile.yCoord, startZ + tile.zCoord);
+            }
+            for (int x = 0; x < width; x++) {
+                for (int y = 0; y < height; y++) {
+                    for (int z = 0; z < length; z++) {
+                        source.setBlock(startX + x, startY + y, startZ + z, Blocks.air, 0);
+                    }
+                }
+            }
+            refresh();
+        }
+        message(cut && world != null ? Names.Gui.Editor.CHAT_CUT : Names.Gui.Editor.CHAT_COPY, width, height, length);
     }
 
-    private SchematicWorld createClipboardWorld(Clipboard source) {
-        Schematic schematic = new Schematic(null, source.blocks.length, source.blocks[0].length, source.blocks[0][0].length);
-        for (int x = 0; x < source.blocks.length; x++) {
-            for (int y = 0; y < source.blocks[0].length; y++) {
-                for (int z = 0; z < source.blocks[0][0].length; z++) {
-                    Block block = source.blocks[x][y][z];
-                    schematic.setBlock(x, y, z, block == null ? Blocks.air : block, source.metadata[x][y][z]);
-                }
-            }
+    private static void copyTile(TileEntity tile, Schematic target, int dx, int dy, int dz)
+        throws NBTConversionException {
+        if (tile == null) return;
+        TileEntity copy = NBTHelper.reloadTileEntity(tile, -dx, -dy, -dz);
+        if (copy == null) {
+            throw new NBTConversionException("Cannot restore tile " + tile.getClass().getName(), null);
         }
-        return new SchematicWorld(schematic);
+        target.setTileEntity(copy.xCoord, copy.yCoord, copy.zCoord, copy);
     }
 
     private void resetPastePosition() {
@@ -535,31 +553,42 @@ public class SchematicEditorHandler {
         int minWorldX = Math.min(oldWorld.position.x, this.pasteX);
         int minWorldY = Math.min(oldWorld.position.y, this.pasteY);
         int minWorldZ = Math.min(oldWorld.position.z, this.pasteZ);
-        int maxWorldX = Math.max(oldWorld.position.x + old.getWidth() - 1, this.pasteX + this.clipboard.blocks.length - 1);
-        int maxWorldY = Math.max(oldWorld.position.y + old.getHeight() - 1, this.pasteY + this.clipboard.blocks[0].length - 1);
-        int maxWorldZ = Math.max(oldWorld.position.z + old.getLength() - 1, this.pasteZ + this.clipboard.blocks[0][0].length - 1);
+        int maxWorldX = Math.max(oldWorld.position.x + old.getWidth() - 1, this.pasteX + this.clipboard.getWidth() - 1);
+        int maxWorldY = Math.max(oldWorld.position.y + old.getHeight() - 1, this.pasteY + this.clipboard.getHeight() - 1);
+        int maxWorldZ = Math.max(oldWorld.position.z + old.getLength() - 1, this.pasteZ + this.clipboard.getLength() - 1);
         Schematic merged = new Schematic(old.getIcon(), maxWorldX - minWorldX + 1, maxWorldY - minWorldY + 1, maxWorldZ - minWorldZ + 1);
-        for (int x = 0; x < old.getWidth(); x++) for (int y = 0; y < old.getHeight(); y++) for (int z = 0; z < old.getLength(); z++) {
-            merged.setBlock(x + oldWorld.position.x - minWorldX, y + oldWorld.position.y - minWorldY, z + oldWorld.position.z - minWorldZ,
-                old.getBlock(x, y, z), old.getBlockMetadata(x, y, z));
-        }
-        for (TileEntity tileEntity : old.getTileEntities()) {
-            NBTTagCompound tag = new NBTTagCompound();
-            tileEntity.writeToNBT(tag);
-            tag.setInteger("x", tileEntity.xCoord + oldWorld.position.x - minWorldX);
-            tag.setInteger("y", tileEntity.yCoord + oldWorld.position.y - minWorldY);
-            tag.setInteger("z", tileEntity.zCoord + oldWorld.position.z - minWorldZ);
-            TileEntity copy = TileEntity.createAndLoadEntity(tag);
-            if (copy != null) merged.setTileEntity(copy.xCoord, copy.yCoord, copy.zCoord, copy);
-        }
-        for (int x = 0; x < this.clipboard.blocks.length; x++) for (int y = 0; y < this.clipboard.blocks[0].length; y++) for (int z = 0; z < this.clipboard.blocks[0][0].length; z++) {
-            int tx = x + this.pasteX - minWorldX;
-            int ty = y + this.pasteY - minWorldY;
-            int tz = z + this.pasteZ - minWorldZ;
-            if (merged.getBlock(tx, ty, tz) == Blocks.air) merged.setBlock(tx, ty, tz, this.clipboard.blocks[x][y][z], this.clipboard.metadata[x][y][z]);
+        try {
+            mergeInto(merged, old, oldWorld.position.x - minWorldX, oldWorld.position.y - minWorldY,
+                oldWorld.position.z - minWorldZ);
+            mergeInto(merged, this.clipboard, this.pasteX - minWorldX, this.pasteY - minWorldY, this.pasteZ - minWorldZ);
+        } catch (NBTConversionException | RuntimeException e) {
+            Reference.logger.error("Could not merge clipboard", e);
+            message(Names.Gui.Editor.CHAT_COPY_FAILED);
+            return;
         }
         ClientProxy.replaceSchematic(merged, oldWorld.name, minWorldX, minWorldY, minWorldZ, oldWorld.isRendering);
         message(Names.Gui.Editor.CHAT_PASTE);
+    }
+
+    static void mergeInto(Schematic target, ISchematic source, int dx, int dy, int dz)
+        throws NBTConversionException {
+        // Check overlap before writing the source blocks so existing blocks keep their own tile data.
+        for (TileEntity tile : source.getTileEntities()) {
+            if (target.getBlock(tile.xCoord + dx, tile.yCoord + dy, tile.zCoord + dz) == Blocks.air
+                && source.getBlock(tile.xCoord, tile.yCoord, tile.zCoord) != Blocks.air) {
+                copyTile(tile, target, dx, dy, dz);
+            }
+        }
+        for (int x = 0; x < source.getWidth(); x++) {
+            for (int y = 0; y < source.getHeight(); y++) {
+                for (int z = 0; z < source.getLength(); z++) {
+                    if (target.getBlock(x + dx, y + dy, z + dz) == Blocks.air) {
+                        target.setBlock(x + dx, y + dy, z + dz, source.getBlock(x, y, z),
+                            source.getBlockMetadata(x, y, z));
+                    }
+                }
+            }
+        }
     }
 
     private void replaceClicked() {
@@ -649,7 +678,14 @@ public class SchematicEditorHandler {
     }
 
     private boolean setBlock(ISchematic schematic, int x, int y, int z, Block block, int metadata) {
-        return block != null && schematic.setBlock(x, y, z, block, metadata);
+        if (block == null) return false;
+        final Block previous = schematic.getBlock(x, y, z);
+        final int previousMetadata = schematic.getBlockMetadata(x, y, z);
+        if (!schematic.setBlock(x, y, z, block, metadata)) return false;
+        if (previous != block && previous != null && previous.hasTileEntity(previousMetadata)) {
+            schematic.removeTileEntity(x, y, z);
+        }
+        return true;
     }
 
     private boolean setMetadata(ISchematic schematic, int x, int y, int z, int metadata) {

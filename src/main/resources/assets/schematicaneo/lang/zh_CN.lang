@@ -115,6 +115,7 @@ schematica.editor.chat.source=选区来源: %s
 schematica.editor.chat.empty=剪贴板为空
 schematica.editor.chat.preview=已进入粘贴预览，空手右键确认，空手左键取消
 schematica.editor.chat.cancel=已取消粘贴预览
+schematica.editor.chat.copyFailed=无法复制方块数据，原投影保持不变。
 schematica.editor.chat.copy=已复制 %dx%dx%d 选区
 schematica.editor.chat.cut=已剪切 %dx%dx%d 选区
 schematica.editor.chat.noSchematic=未加载投影
@@ -248,3 +249,6 @@ schematica.command.download.downloadSucceeded=%s 下载成功.
 schematica.command.download.downloadFail=下载失败.
 
 itemGroup.SchematicaNeo=Schematica-Neo
+schematica.gui.materialmanualoption=可手动替代 %d 个
+schematica.command.download.requiresUpdate=客户端与服务器的投影下载格式不一致，请更新客户端后再下载 %s。
+schematica.command.download.serverRequiresUpdate=投影下载格式不一致，请更新服务器端的 Schematica-Neo。

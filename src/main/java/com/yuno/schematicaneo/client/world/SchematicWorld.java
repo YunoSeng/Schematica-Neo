@@ -20,9 +20,11 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import com.github.lunatrius.core.util.vector.Vector3f;
 import com.github.lunatrius.core.util.vector.Vector3i;
+import com.yuno.schematicaneo.FileFilterSchematic;
 import com.yuno.schematicaneo.api.ISchematic;
 import com.yuno.schematicaneo.client.handler.SchematicEditorHandler;
-import com.yuno.schematicaneo.handler.ConfigurationHandler;
+import com.yuno.schematicaneo.client.compat.ArchitectureCraftSupport;
+import com.yuno.schematicaneo.reference.Mods;
 import com.yuno.schematicaneo.reference.Reference;
 import com.yuno.schematicaneo.world.chunk.ChunkProviderSchematic;
 import com.yuno.schematicaneo.world.storage.SaveHandlerSchematic;
@@ -84,11 +86,7 @@ public class SchematicWorld extends World {
 
     public SchematicWorld(ISchematic schematic, String filename) {
         this(schematic);
-        if (ConfigurationHandler.useSchematicplusFormat) {
-            this.name = filename.replace(".schemplus", "");
-        } else {
-            this.name = filename.replace(".schematic", "");
-        }
+        this.name = FileFilterSchematic.stripExtension(filename);
     }
 
     @Override
@@ -115,6 +113,10 @@ public class SchematicWorld extends World {
         }
 
         return block;
+    }
+
+    public Block getBlockIncludingHiddenLayers(int x, int y, int z) {
+        return this.schematic.getBlock(x, y, z);
     }
 
     @Override
@@ -261,6 +263,27 @@ public class SchematicWorld extends World {
     }
 
     public void flip(ForgeDirection direction) {
+        transformAllLayers(() -> flipSchematic(direction));
+    }
+
+    public void rotate(ForgeDirection direction) {
+        transformAllLayers(() -> rotateSchematic(direction));
+    }
+
+    private void transformAllLayers(Runnable transform) {
+        final boolean wasRenderingLayer = this.isRenderingLayer;
+        final int previousVisibility = this.visibilityMode;
+        this.visibilityMode = VISIBILITY_ALL;
+        this.isRenderingLayer = false;
+        try {
+            transform.run();
+        } finally {
+            this.visibilityMode = previousVisibility;
+            this.isRenderingLayer = wasRenderingLayer;
+        }
+    }
+
+    private void flipSchematic(ForgeDirection direction) {
         final ItemStack icon = this.schematic.getIcon();
         final int width = this.schematic.getWidth();
         final int height = this.schematic.getHeight();
@@ -341,10 +364,11 @@ public class SchematicWorld extends World {
         }
 
         this.schematic = schematicFlipped;
+        transformShapeTiles(direction, true);
         refreshChests();
     }
 
-    public void rotate(ForgeDirection direction) {
+    private void rotateSchematic(ForgeDirection direction) {
         final ItemStack icon = this.schematic.getIcon();
         final int width = this.schematic.getWidth();
         final int height = this.schematic.getHeight();
@@ -471,6 +495,16 @@ public class SchematicWorld extends World {
                 break;
             default:
                 Reference.logger.debug("Incorrect direction given to rotate function!");
+                return;
+        }
+        transformShapeTiles(direction, false);
+    }
+
+    private void transformShapeTiles(ForgeDirection direction, boolean mirror) {
+        if (Mods.ARCHITECTURE_CRAFT) {
+            for (TileEntity tile : this.schematic.getTileEntities()) {
+                ArchitectureCraftSupport.transform(tile, direction, mirror);
+            }
         }
     }
 

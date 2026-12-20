@@ -12,7 +12,7 @@ Some of the code in this mod was generated, refactored, debugged, and organized 
 
 ### Schematic Loading and Controls
 
-- Load `.schematic` files.
+- Open `.schematic` and `.schemplus` files, including files in subfolders.
 - Move, rotate, flip, and unload schematics.
 - Save schematic coordinates and transformation states.
 - Use several schematic visibility modes:
@@ -68,6 +68,14 @@ Saving is available in two forms:
 
 - **Save Schematic**
   - Save the complete schematic after copy, cut, paste, replacement, or metadata edits.
+
+## File and mod compatibility
+
+- Saves default to `.schematic`. You can also type a `.schemplus` suffix. Both use automatic encoding. The old `useSchematicplusFormat` setting no longer filters the file list.
+- IDs up to 4095 use the classic encoding. Larger IDs can use up to 24 bits. Metadata supports values from 0 to 65535. Older readers may misinterpret extended values, so keep the original file. Blocks must still be registered in the game.
+- Server schematic downloads require matching protocol versions on the client and server. Local file access works independently.
+- Compatibility changes from GTNH Schematica 1.13.4-GTNH cover previews, material counts and assisted printing for Carpenter's Blocks, Forge Microblocks and ArchitectureCraft shapes. The material list also recognizes selected Ender IO painted slabs, kitchen dyes, player heads and banners. When matching name-only player heads, the client may query the game's profile service for skin information.
+- Integrations are optional. The microblock integration targets GTNH ForgeMultipart 1.7.18 and does not support 2.0.x. To build, use JDK 8 and put the LunatriusCore 1.2.1-GTNH development dependency in `libs/`. Gradle resolves the other integration dependencies.
 
 ## Structure File Import
 

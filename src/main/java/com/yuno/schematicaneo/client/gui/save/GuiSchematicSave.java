@@ -8,6 +8,7 @@ import net.minecraft.util.ChatComponentTranslation;
 
 import com.github.lunatrius.core.client.gui.GuiScreenBase;
 import com.github.lunatrius.core.util.vector.Vector3i;
+import com.yuno.schematicaneo.FileFilterSchematic;
 import com.yuno.schematicaneo.SchematicaNeo;
 import com.yuno.schematicaneo.client.handler.SchematicEditorHandler;
 import com.yuno.schematicaneo.client.gui.GuiStructureImporter;
@@ -101,12 +102,7 @@ public class GuiSchematicSave extends GuiScreenBase {
     protected void actionPerformed(GuiButton guiButton) {
         if (guiButton.enabled) {
             if (guiButton.id == this.btnSave.id) {
-                String path;
-                if (ConfigurationHandler.useSchematicplusFormat) {
-                    path = this.tfFilename.getText() + ".schemplus";
-                } else {
-                    path = this.tfFilename.getText() + ".schematic";
-                }
+                String path = FileFilterSchematic.withDefaultExtension(this.tfFilename.getText().trim());
                 final SchematicEditorHandler editor = SchematicEditorHandler.INSTANCE;
                 Vector3i from = new Vector3i(editor.getMinX(), editor.getMinY(), editor.getMinZ());
                 Vector3i to = new Vector3i(editor.getMaxX(), editor.getMaxY(), editor.getMaxZ());
@@ -151,18 +147,18 @@ public class GuiSchematicSave extends GuiScreenBase {
         if (ClientProxy.schematic == null || ClientProxy.schematic.getSchematic() == null) return;
         String name = this.tfFilename.getText().trim();
         if (name.isEmpty()) name = ClientProxy.schematic.name + "_edited";
-        final String extension = ConfigurationHandler.useSchematicplusFormat ? ".schemplus" : ".schematic";
-        if (!name.toLowerCase().endsWith(extension)) name += extension;
+        name = FileFilterSchematic.withDefaultExtension(name);
         final File output = new File(ConfigurationHandler.schematicDirectory, name);
         try {
-            if (SchematicFormat.writeToFile(output, ClientProxy.schematic.getSchematic(), this.mc.theWorld)) {
+            boolean saved = SchematicFormat.writeToFile(output, ClientProxy.schematic.getSchematic(), this.mc.theWorld);
+            if (saved) {
                 this.filename = "";
                 this.tfFilename.setText("");
-                if (this.mc.thePlayer != null) {
-                    this.mc.thePlayer.addChatMessage(new ChatComponentTranslation(
-                        Names.Command.Save.Message.SAVE_SUCCESSFUL,
-                        output.getAbsolutePath()));
-                }
+            }
+            if (this.mc.thePlayer != null) {
+                this.mc.thePlayer.addChatMessage(new ChatComponentTranslation(
+                    saved ? Names.Command.Save.Message.SAVE_SUCCESSFUL : Names.Command.Save.Message.SAVE_FAILED,
+                    output.getAbsolutePath()));
             }
         } catch (Exception e) {
             Reference.logger.error("Could not save the edited schematic!", e);

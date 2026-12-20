@@ -79,6 +79,15 @@ class GuiSchematicMaterialsSlot extends GuiSlot {
             y + 16,
             0xFFFFFF);
 
+        final int statusX = x + 215 - this.minecraft.fontRenderer.getStringWidth(amountrequired);
+        final int manualSubstitutes = wrappedItemStack.getManualSubstitutes();
+        if (manualSubstitutes > 0) {
+            final int labelX = x + 24;
+            final String label = I18n.format(Names.Gui.Control.MATERIAL_MANUAL_OPTION, manualSubstitutes);
+            final String fittedLabel = this.minecraft.fontRenderer.trimStringToWidth(label, Math.max(0, statusX - labelX - 4));
+            this.guiSchematicMaterials.drawString(this.minecraft.fontRenderer, fittedLabel, labelX, y + 16, 0xFFFF55);
+        }
+
         if (mouseX > x && mouseY > y && mouseX <= x + 18 && mouseY <= y + 18) {
             this.guiSchematicMaterials.renderToolTip(itemStack, mouseX, mouseY);
             GL11.glDisable(GL11.GL_LIGHTING);

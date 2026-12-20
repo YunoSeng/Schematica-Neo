@@ -47,6 +47,7 @@ public class GuiSchematicMaterials extends GuiScreenBase {
     private final String strMaterialAmount = I18n.format(Names.Gui.Control.MATERIAL_AMOUNT);
 
     protected final List<BlockList.WrappedItemStack> blockList;
+    private int playerHeadStockRevision = BlockList.getPlayerHeadStockRevision();
 
     public GuiSchematicMaterials(GuiScreen guiScreen) {
         super(guiScreen);
@@ -54,6 +55,16 @@ public class GuiSchematicMaterials extends GuiScreenBase {
         final SchematicWorld schematic = ClientProxy.schematic;
         this.blockList = new BlockList().getList(minecraft.thePlayer, schematic, minecraft.theWorld);
         this.sortType.sort(this.blockList);
+    }
+
+    @Override
+    public void updateScreen() {
+        super.updateScreen();
+        final int revision = BlockList.getPlayerHeadStockRevision();
+        if (this.playerHeadStockRevision != revision && this.mc.thePlayer != null) {
+            this.playerHeadStockRevision = revision;
+            BlockList.refreshPlayerHeadStock(this.blockList, this.mc.thePlayer);
+        }
     }
 
     @Override
@@ -157,7 +168,7 @@ public class GuiSchematicMaterials extends GuiScreenBase {
         sb.append(repeatChar('─', header.length())).append(System.lineSeparator());
 
         for (final BlockList.WrappedItemStack wrappedItemStack : blockList) {
-            String name = wrappedItemStack.getItemStackDisplayName();
+            String name = wrappedItemStack.getExportDisplayName();
             int total = wrappedItemStack.total;
             int stacks = total / 64;
             int remainder = total % 64;

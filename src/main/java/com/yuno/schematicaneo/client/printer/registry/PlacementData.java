@@ -25,6 +25,7 @@ public class PlacementData {
     public int maskMeta = 0xF;
     private boolean manaMetalSlab;
     public final Map<ForgeDirection, Integer> mapping = new HashMap<>();
+    private boolean directClick;
     private IExtraClick extraClick;
 
     public PlacementData(PlacementType type, int... metadata) {
@@ -49,6 +50,10 @@ public class PlacementData {
         return this;
     }
 
+    public boolean isManaMetalSlab() {
+        return this.manaMetalSlab;
+    }
+
     public PlacementData setManaMetalSlab() {
         this.manaMetalSlab = true;
         return this;
@@ -57,6 +62,16 @@ public class PlacementData {
     public float getOffsetFromMetadata(int metadata) {
         if (this.manaMetalSlab) return metadata == 1 ? this.offsetHighY : this.offsetLowY;
         return (metadata & this.maskOffset) == 0 ? this.offsetLowY : this.offsetHighY;
+    }
+
+    /** Lets a mapped face set orientation through a click on the target cell itself. */
+    public PlacementData allowDirectClick() {
+        this.directClick = true;
+        return this;
+    }
+
+    public boolean allowsDirectClick() {
+        return this.directClick;
     }
 
     public ForgeDirection[] getValidDirections(ForgeDirection[] solidSides, int metadata) {

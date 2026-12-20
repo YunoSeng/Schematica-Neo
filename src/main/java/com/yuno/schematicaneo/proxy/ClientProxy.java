@@ -31,6 +31,7 @@ import com.yuno.schematicaneo.client.world.SchematicWorld;
 import com.yuno.schematicaneo.compat.ILOTRPresent;
 import com.yuno.schematicaneo.compat.NoLOTRProxy;
 import com.yuno.schematicaneo.handler.ConfigurationHandler;
+import com.yuno.schematicaneo.handler.DownloadHandler;
 import com.yuno.schematicaneo.handler.client.ChatEventHandler;
 import com.yuno.schematicaneo.handler.client.InputHandler;
 import com.yuno.schematicaneo.handler.client.OverlayHandler;
@@ -38,6 +39,7 @@ import com.yuno.schematicaneo.handler.client.RenderTickHandler;
 import com.yuno.schematicaneo.handler.client.TickHandler;
 import com.yuno.schematicaneo.handler.client.WorldHandler;
 import com.yuno.schematicaneo.reference.Constants;
+import com.yuno.schematicaneo.reference.Mods;
 import com.yuno.schematicaneo.reference.Reference;
 import com.yuno.schematicaneo.util.Coordinates;
 import com.yuno.schematicaneo.world.schematic.SchematicFormat;
@@ -48,7 +50,6 @@ import com.google.gson.reflect.TypeToken;
 import cpw.mods.fml.client.config.GuiConfigEntries;
 import cpw.mods.fml.client.registry.ClientRegistry;
 import cpw.mods.fml.common.FMLCommonHandler;
-import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
@@ -347,7 +348,7 @@ public class ClientProxy extends CommonProxy {
     public void postInit(FMLPostInitializationEvent event) {
         super.postInit(event);
         try {
-            if (Loader.isModLoaded("lotr")) {
+            if (Mods.LOTR) {
                 Reference.logger.info("Lotr mod detected, creating proxy");
                 lotrProxy = Class.forName(Reference.LOTR_PROXY)
                     .asSubclass(ILOTRPresent.class)
@@ -376,6 +377,8 @@ public class ClientProxy extends CommonProxy {
     @Override
     public void resetSettings() {
         super.resetSettings();
+        DownloadHandler.INSTANCE.serverProtocolVersion = 0;
+        DownloadHandler.INSTANCE.schematic = null;
 
         ChatEventHandler.INSTANCE.chatLines = 0;
 

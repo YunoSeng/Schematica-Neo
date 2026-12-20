@@ -33,11 +33,25 @@ repositories {
     flatDir {
         dirs 'libs'
     }
+    mavenCentral()
+    maven { url = "https://nexus.gtnewhorizons.com/repository/releases/" }
 }
 
 dependencies {
     // LunatriusCore - put the jar in libs/ folder
     compile 'com.github.lunatrius:LunatriusCore:1.2.1-GTNH'
+
+    // Optional integrations. None of these mods are bundled or required at runtime.
+    compileOnly('com.github.GTNewHorizons:ForgeMultipart:1.7.18:dev') { transitive = false }
+    compileOnly('com.github.GTNewHorizons:CodeChickenCore:1.4.22:dev') { transitive = false }
+    compileOnly('com.github.GTNewHorizons:ArchitectureCraft:1.12.19:dev') { transitive = false }
+    compileOnly('com.github.GTNewHorizons:CarpentersBlocks:3.7.3-GTNH:dev') { transitive = false }
+    compileOnly('com.github.GTNewHorizons:CookingForBlockheads:1.4.14-GTNH:dev') { transitive = false }
+    compileOnly('com.github.GTNewHorizons:EnderIO:2.10.49:dev') { transitive = false }
+    compileOnly('com.github.GTNewHorizons:EnderCore:0.5.15:dev') { transitive = false }
+    compileOnly('com.github.GTNewHorizons:Postea:1.2.7:dev') { transitive = false }
+
+    testCompile 'junit:junit:4.13.2'
 }
 
 processResources {
@@ -56,4 +70,11 @@ processResources {
 
 tasks.withType(JavaCompile) {
     options.encoding = 'UTF-8'
+}
+
+// Gradle 4 launches test workers with a separate classloader. The Forge fixture needs the full classpath.
+test {
+    doFirst {
+        systemProperty 'schematic.test.classpath', classpath.asPath
+    }
 }

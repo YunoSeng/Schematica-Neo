@@ -115,6 +115,7 @@ schematica.editor.chat.source=Selection source: %s
 schematica.editor.chat.empty=Clipboard is empty
 schematica.editor.chat.preview=Paste preview started. Empty-hand right click to confirm or left click to cancel
 schematica.editor.chat.cancel=Paste preview canceled
+schematica.editor.chat.copyFailed=Could not copy block data. The original schematic is unchanged.
 schematica.editor.chat.copy=Copied %dx%dx%d selection
 schematica.editor.chat.cut=Cut %dx%dx%d selection
 schematica.editor.chat.noSchematic=No schematic is loaded
@@ -248,3 +249,6 @@ schematica.command.download.downloadSucceeded=Successfully downloaded %s.
 schematica.command.download.downloadFail=Download failed.
 
 itemGroup.SchematicaNeo=Schematica-Neo
+schematica.gui.materialmanualoption=Manual option: %d
+schematica.command.download.requiresUpdate=Update Schematica-Neo to download %s. Your client uses a different download format.
+schematica.command.download.serverRequiresUpdate=Update Schematica-Neo on the server to use the current download format.

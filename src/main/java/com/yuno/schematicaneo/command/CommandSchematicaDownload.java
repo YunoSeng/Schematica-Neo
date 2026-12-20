@@ -16,12 +16,9 @@ import org.apache.commons.io.FilenameUtils;
 import com.yuno.schematicaneo.FileFilterSchematic;
 import com.yuno.schematicaneo.SchematicaNeo;
 import com.yuno.schematicaneo.api.ISchematic;
-import com.yuno.schematicaneo.handler.ConfigurationHandler;
 import com.yuno.schematicaneo.handler.DownloadHandler;
-import com.yuno.schematicaneo.network.transfer.SchematicTransfer;
 import com.yuno.schematicaneo.reference.Names;
 import com.yuno.schematicaneo.reference.Reference;
-import com.yuno.schematicaneo.util.FileUtils;
 import com.yuno.schematicaneo.world.schematic.SchematicFormat;
 
 public class CommandSchematicaDownload extends CommandSchematicaBase {
@@ -69,25 +66,20 @@ public class CommandSchematicaDownload extends CommandSchematicaBase {
         if (!(sender instanceof EntityPlayerMP)) {
             throw new CommandException(Names.Command.Download.Message.PLAYERS_ONLY);
         }
-        EntityPlayerMP player = (EntityPlayerMP) sender;
-
-        final String filename;
-        if (ConfigurationHandler.useSchematicplusFormat) {
-            filename = args[0] + ".schemplus";
-        } else {
-            filename = args[0] + ".schematic";
-        }
+        final EntityPlayerMP player = (EntityPlayerMP) sender;
 
         final File directory = SchematicaNeo.proxy.getPlayerSchematicDirectory(player, true);
-        if (!FileUtils.contains(directory, filename)) {
-            Reference.logger.error("{} has tried to download the file {}", player.getDisplayName(), filename);
+        final File schematicFile = FileFilterSchematic.resolve(directory, args[0]);
+        if (schematicFile == null) {
+            Reference.logger.error("{} has tried to download the file {}", player.getDisplayName(), args[0]);
             throw new CommandException(Names.Command.Download.Message.DOWNLOAD_FAILED);
         }
 
-        final ISchematic schematic = SchematicFormat.readFromFile(directory, filename);
+        final String filename = schematicFile.getName();
+        final ISchematic schematic = SchematicFormat.readFromFile(schematicFile);
 
         if (schematic != null) {
-            DownloadHandler.INSTANCE.transferMap.put(player, new SchematicTransfer(schematic, filename));
+            DownloadHandler.INSTANCE.startDownload(player, schematic, filename);
             sender.addChatMessage(
                 new ChatComponentTranslation(Names.Command.Download.Message.DOWNLOAD_STARTED, filename));
         } else {

@@ -9,6 +9,7 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.ChatComponentTranslation;
 
 import com.github.lunatrius.core.util.vector.Vector3i;
+import com.yuno.schematicaneo.FileFilterSchematic;
 import com.yuno.schematicaneo.SchematicaNeo;
 import com.yuno.schematicaneo.reference.Names;
 import com.yuno.schematicaneo.reference.Reference;
@@ -50,7 +51,7 @@ public class CommandSchematicaSave extends CommandSchematicaBase {
             to.set(Integer.parseInt(arguments[3]), Integer.parseInt(arguments[4]), Integer.parseInt(arguments[5]));
 
             name = arguments[6];
-            filename = String.format("%s.schematic", name);
+            filename = FileFilterSchematic.withDefaultExtension(name);
         } catch (NumberFormatException exception) {
             throw new WrongUsageException(getCommandUsage(sender));
         }

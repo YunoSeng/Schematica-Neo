@@ -4,6 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiSlot;
 import net.minecraft.client.renderer.Tessellator;
 
+import com.yuno.schematicaneo.FileFilterSchematic;
 import com.yuno.schematicaneo.client.gui.GuiHelper;
 
 public class GuiSchematicLoadSlot extends GuiSlot {
@@ -63,8 +64,8 @@ public class GuiSchematicLoadSlot extends GuiSlot {
 
         if (schematic.isDirectory()) {
             schematicName += "/";
-        } else {
-            schematicName = schematicName.replaceAll("(?i)\\.schematic$", "");
+        } else if (!FileFilterSchematic.isSchemplusName(schematicName)) {
+            schematicName = FileFilterSchematic.stripExtension(schematicName);
         }
 
         GuiHelper

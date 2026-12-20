@@ -14,10 +14,10 @@ import net.minecraft.util.ChatStyle;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.IChatComponent;
 
+import com.yuno.schematicaneo.FileFilterSchematic;
 import com.yuno.schematicaneo.SchematicaNeo;
 import com.yuno.schematicaneo.reference.Names;
 import com.yuno.schematicaneo.reference.Reference;
-import com.yuno.schematicaneo.util.FileUtils;
 import com.google.common.base.Charsets;
 import com.google.common.hash.Hashing;
 
@@ -44,7 +44,7 @@ public class CommandSchematicaRemove extends CommandSchematicaBase {
         if (!(sender instanceof EntityPlayer)) {
             throw new CommandException(Names.Command.Remove.Message.PLAYERS_ONLY);
         }
-        EntityPlayer player = (EntityPlayer) sender;
+        final EntityPlayer player = (EntityPlayer) sender;
 
         boolean delete = false;
         String name = Strings.join(arguments, " ");
@@ -68,11 +68,10 @@ public class CommandSchematicaRemove extends CommandSchematicaBase {
             }
         }
 
-        String filename = String.format("%s.schematic", name);
         File schematicDirectory = SchematicaNeo.proxy.getPlayerSchematicDirectory(player, true);
-        File file = new File(schematicDirectory, filename);
-        if (!FileUtils.contains(schematicDirectory, file)) {
-            Reference.logger.error("{} has tried to download the file {}", player.getDisplayName(), filename);
+        File file = FileFilterSchematic.resolve(schematicDirectory, name);
+        if (file == null) {
+            Reference.logger.error("{} has tried to remove the file {}", player.getDisplayName(), name);
             throw new CommandException(Names.Command.Remove.Message.SCHEMATIC_NOT_FOUND);
         }
 

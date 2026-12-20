@@ -12,7 +12,6 @@ import net.minecraftforge.common.ForgeHooks;
 
 import org.lwjgl.input.Keyboard;
 
-import com.yuno.schematicaneo.SchematicaNeo;
 import com.yuno.schematicaneo.client.gui.control.GuiSchematicControl;
 import com.yuno.schematicaneo.client.gui.load.GuiSchematicLoad;
 import com.yuno.schematicaneo.client.gui.save.GuiSchematicSave;
