@@ -4,7 +4,7 @@ import net.minecraft.client.Minecraft;
 
 import com.yuno.schematicaneo.SchematicaNeo;
 import com.yuno.schematicaneo.client.printer.SchematicPrinter;
-import com.yuno.schematicaneo.client.renderer.RendererSchematicChunk;
+import com.yuno.schematicaneo.client.renderer.RendererSchematicGlobal;
 import com.yuno.schematicaneo.client.world.SchematicWorld;
 import com.yuno.schematicaneo.handler.ConfigurationHandler;
 import com.yuno.schematicaneo.proxy.ClientProxy;
@@ -21,8 +21,6 @@ public class TickHandler {
     private final Minecraft minecraft = Minecraft.getMinecraft();
 
     private int ticks = -1;
-    private int updateCounter = 0;
-    private static final int UPDATE_INTERVAL = 3;
 
     private TickHandler() {}
 
@@ -55,10 +53,7 @@ public class TickHandler {
                 }
 
                 this.minecraft.mcProfiler.endStartSection("canUpdate");
-                if (++this.updateCounter >= UPDATE_INTERVAL) {
-                    this.updateCounter = 0;
-                    RendererSchematicChunk.setCanUpdate(true);
-                }
+                RendererSchematicGlobal.INSTANCE.onClientTick();
 
                 this.minecraft.mcProfiler.endSection();
             }

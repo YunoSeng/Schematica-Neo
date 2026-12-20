@@ -2,11 +2,9 @@ package com.yuno.schematicaneo.client.world;
 
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.world.IWorldAccess;
 
 import com.github.lunatrius.core.util.vector.Vector3i;
-import com.yuno.schematicaneo.client.renderer.RendererSchematicChunk;
 import com.yuno.schematicaneo.client.renderer.RendererSchematicGlobal;
 import com.yuno.schematicaneo.proxy.ClientProxy;
 
@@ -44,19 +42,13 @@ public class SchematicUpdater implements IWorldAccess {
             return;
         }
 
-        final AxisAlignedBB boundingBox = AxisAlignedBB.getBoundingBox(
+        RendererSchematicGlobal.INSTANCE.markBlocksForUpdate(
             x0 - position.x,
             y0 - position.y,
             z0 - position.z,
             x1 - position.x,
             y1 - position.y,
             z1 - position.z);
-        for (final RendererSchematicChunk renderer : RendererSchematicGlobal.INSTANCE.sortedRendererSchematicChunk) {
-            if (!renderer.getDirty() && renderer.getBoundingBox()
-                .intersectsWith(boundingBox)) {
-                renderer.setDirty();
-            }
-        }
     }
 
     @Override

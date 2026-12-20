@@ -51,8 +51,6 @@ public class RendererSchematicChunk {
 
     private static final ShaderProgram SHADER_ALPHA = new ShaderProgram("schematicaneo", null, "shaders/alpha.frag");
 
-    private static boolean canUpdate = false;
-
     public boolean isInFrustrum = false;
 
     public final Vector3d centerPosition = new Vector3d();
@@ -66,8 +64,7 @@ public class RendererSchematicChunk {
     private final AxisAlignedBB boundingBox = AxisAlignedBB.getBoundingBox(0, 0, 0, 0, 0, 0);
 
     private boolean needsUpdate = true;
-    private boolean hasBlocks = true;
-    private boolean hasBlocksChecked = false;
+    private boolean hasBlocks;
     private int glList = -1;
     // TODO: move this away from GL lists
     private int glListHighlight = -1;
@@ -86,28 +83,12 @@ public class RendererSchematicChunk {
         this.centerPosition.y = (int) ((baseY + 0.5) * Constants.SchematicChunk.HEIGHT);
         this.centerPosition.z = (int) ((baseZ + 0.5) * Constants.SchematicChunk.LENGTH);
 
-        int x, y, z;
-        for (TileEntity tileEntity : this.schematic.getTileEntities()) {
-            x = tileEntity.xCoord;
-            y = tileEntity.yCoord;
-            z = tileEntity.zCoord;
-
-            if (x < this.boundingBox.minX || x >= this.boundingBox.maxX) {
-                continue;
-            } else if (z < this.boundingBox.minZ || z >= this.boundingBox.maxZ) {
-                continue;
-            } else if (y < this.boundingBox.minY || y >= this.boundingBox.maxY) {
-                continue;
-            }
-
-            this.tileEntities.add(tileEntity);
-        }
-
-        this.hasBlocks = false;
-        this.needsUpdate = true;
-
         this.glList = GL11.glGenLists(3);
         this.glListHighlight = GL11.glGenLists(3);
+    }
+
+    void addTileEntity(TileEntity tileEntity) {
+        this.tileEntities.add(tileEntity);
     }
 
     public void delete() {
@@ -127,6 +108,15 @@ public class RendererSchematicChunk {
         int minZ = (int) this.boundingBox.minZ;
         int maxZ = Math.min((int) this.boundingBox.maxZ, this.schematic.getLength());
 
+        if (this.schematic.isRenderingLayer) {
+            int layer = this.schematic.renderingLayer;
+            if (layer < minY || layer >= maxY) {
+                return false;
+            }
+            minY = layer;
+            maxY = layer + 1;
+        }
+
         for (int y = minY; y < maxY; y++) {
             for (int z = minZ; z < maxZ; z++) {
                 for (int x = minX; x < maxX; x++) {
@@ -143,17 +133,12 @@ public class RendererSchematicChunk {
         return this.boundingBox;
     }
 
-    public static void setCanUpdate(boolean parCanUpdate) {
-        canUpdate = parCanUpdate;
-    }
-
-    public static boolean getCanUpdate() {
-        return canUpdate;
+    boolean hasBlocks() {
+        return this.hasBlocks;
     }
 
     public void setDirty() {
         this.needsUpdate = true;
-        this.hasBlocksChecked = false;
     }
 
     public boolean getDirty() {
@@ -163,17 +148,10 @@ public class RendererSchematicChunk {
     public void updateRenderer() {
         if (this.needsUpdate) {
             this.needsUpdate = false;
-            setCanUpdate(false);
-
-            if (!this.hasBlocksChecked) {
-                this.hasBlocksChecked = true;
-                this.hasBlocks = this.checkHasBlocks();
-                if (!this.hasBlocks) {
-                    return;
-                }
+            this.hasBlocks = this.checkHasBlocks();
+            if (!this.hasBlocks) {
+                return;
             }
-
-            RenderHelper.createBuffers();
 
             for (int pass = 0; pass < 3; pass++) {
                 RenderHelper.initBuffers();
@@ -244,8 +222,6 @@ public class RendererSchematicChunk {
 
                 GL11.glEndList();
             }
-
-            RenderHelper.destroyBuffers();
         }
     }
 
@@ -330,7 +306,8 @@ public class RendererSchematicChunk {
                         mcBlock = mcWorld.getBlock(wx, wy, wz);
 
                         sides = 0;
-                        if (block != null) {
+                        // Only the highlight pass uses this face mask.
+                        if (renderPass == 2 && ConfigurationHandler.highlight && block != null) {
                             if (block.shouldSideBeRendered(this.schematic, x, y - 1, z, 0)) {
                                 sides |= RenderHelper.QUAD_DOWN;
                             }

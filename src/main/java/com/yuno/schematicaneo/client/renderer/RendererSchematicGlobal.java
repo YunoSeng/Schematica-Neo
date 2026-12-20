@@ -11,6 +11,7 @@ import net.minecraft.client.renderer.culling.Frustrum;
 import net.minecraft.block.Block;
 import net.minecraft.init.Blocks;
 import net.minecraft.profiler.Profiler;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 
 import org.lwjgl.opengl.GL11;
@@ -34,14 +35,15 @@ public class RendererSchematicGlobal {
     private final Frustrum frustrum = new Frustrum();
     public RenderBlocks renderBlocks = null;
     public final List<RendererSchematicChunk> sortedRendererSchematicChunk = new ArrayList<>();
+    // The draw list is sorted by camera distance, so keep a separate, stable [y][z][x] lookup.
+    private RendererSchematicChunk[][][] chunkGrid;
     private final RendererSchematicChunkComparator rendererSchematicChunkComparator = new RendererSchematicChunkComparator();
 
-    private long lastUpdateTime = 0;
-    private static final long UPDATE_INTERVAL_MS = 80;
-    private static final double FAST_MOVE_THRESHOLD = 0.25;
-
-    private float lastPlayerX, lastPlayerZ;
-    private boolean hasLastPosition = false;
+    private static final double FAST_MOVE_SQUARED = 0.5 * 0.5;
+    private static final int MAX_CHUNKS_PER_UPDATE = 8;
+    private static final long EMPTY_SCAN_BUDGET_NS = 2_000_000L;
+    private static final long SLOW_UPDATE_NS = 8_000_000L;
+    private int ticksUntilUpdate;
 
     private final List<RendererSchematicChunk> visibleRendererSchematicChunk = new ArrayList<>();
 
@@ -82,10 +84,10 @@ public class RendererSchematicGlobal {
         this.profiler.startSection("schematic");
         if (schematic != null && schematic.isRendering) {
             this.profiler.startSection("updateFrustrum");
-            updateFrustrum(schematic);
+            boolean hasDirty = updateFrustrum(schematic);
 
             this.profiler.endStartSection("sortAndUpdate");
-            if (RendererSchematicChunk.getCanUpdate()) {
+            if (hasDirty && this.ticksUntilUpdate == 0) {
                 sortAndUpdate(schematic);
             }
 
@@ -232,13 +234,12 @@ public class RendererSchematicGlobal {
                 GL11.glDrawArrays(GL11.GL_LINES, 0, lineCount);
             }
 
-            this.profiler.endSection();
-
             GL11.glDisableClientState(GL11.GL_COLOR_ARRAY);
             GL11.glDisableClientState(GL11.GL_VERTEX_ARRAY);
 
             GL11.glEnable(GL11.GL_TEXTURE_2D);
         }
+        this.profiler.endSection();
 
         if (editor.isEnabled() && editor.hasSelection()) {
             drawEditorSelection(editor, schematic);
@@ -333,7 +334,14 @@ public class RendererSchematicGlobal {
         this.minecraft.gameSettings.ambientOcclusion = ambientOcclusion;
     }
 
-    private void updateFrustrum(SchematicWorld schematic) {
+    public void onClientTick() {
+        if (this.ticksUntilUpdate > 0) {
+            this.ticksUntilUpdate--;
+        }
+    }
+
+    private boolean updateFrustrum(SchematicWorld schematic) {
+        boolean hasDirty = false;
         this.frustrum.setPosition(
             ClientProxy.playerPosition.x - schematic.position.x,
             ClientProxy.playerPosition.y - schematic.position.y,
@@ -341,50 +349,40 @@ public class RendererSchematicGlobal {
         for (RendererSchematicChunk rendererSchematicChunk : this.sortedRendererSchematicChunk) {
             rendererSchematicChunk.isInFrustrum = this.frustrum
                 .isBoundingBoxInFrustum(rendererSchematicChunk.getBoundingBox());
+            hasDirty |= rendererSchematicChunk.getDirty();
         }
+        return hasDirty;
     }
 
     private void sortAndUpdate(SchematicWorld schematic) {
-        boolean hasDirty = false;
-        for (RendererSchematicChunk rendererSchematicChunk : this.sortedRendererSchematicChunk) {
-            if (rendererSchematicChunk.getDirty()) {
-                hasDirty = true;
-                break;
-            }
-        }
-
-        if (!hasDirty) {
-            return;
-        }
-
-        float px = (float) ClientProxy.playerPosition.x;
-        float pz = (float) ClientProxy.playerPosition.z;
-        float speed = 0.0f;
-        if (this.hasLastPosition) {
-            float dx = px - this.lastPlayerX;
-            float dz = pz - this.lastPlayerZ;
-            speed = dx * dx + dz * dz;
-        }
-        this.lastPlayerX = px;
-        this.lastPlayerZ = pz;
-        this.hasLastPosition = true;
-
-        long now = System.currentTimeMillis();
-        long interval = speed > FAST_MOVE_THRESHOLD ? UPDATE_INTERVAL_MS * 4 : UPDATE_INTERVAL_MS;
-        if (now - this.lastUpdateTime < interval) {
-            return;
-        }
-
-        this.lastUpdateTime = now;
-
+        long start = System.nanoTime();
         this.rendererSchematicChunkComparator.setPosition(schematic.position);
         this.sortedRendererSchematicChunk.sort(this.rendererSchematicChunkComparator);
 
-        for (RendererSchematicChunk rendererSchematicChunk : this.sortedRendererSchematicChunk) {
-            if (rendererSchematicChunk.getDirty()) {
-                rendererSchematicChunk.updateRenderer();
+        // Empty chunks need no GL compilation. Skip a bounded run of them, but build at most one mesh.
+        int checked = 0;
+        for (RendererSchematicChunk chunk : this.sortedRendererSchematicChunk) {
+            if (!chunk.getDirty()) {
+                continue;
+            }
+            chunk.updateRenderer();
+            checked++;
+            if (chunk.hasBlocks() || checked >= MAX_CHUNKS_PER_UPDATE
+                || System.nanoTime() - start >= EMPTY_SCAN_BUDGET_NS) {
                 break;
             }
+        }
+
+        // Measure horizontal travel over a game tick, independent of frame rate and previous rebuilds.
+        EntityPlayerSP player = this.minecraft.thePlayer;
+        double dx = player.posX - player.lastTickPosX;
+        double dz = player.posZ - player.lastTickPosZ;
+        long elapsed = System.nanoTime() - start;
+        this.ticksUntilUpdate = 1;
+        if (elapsed >= 2 * SLOW_UPDATE_NS) {
+            this.ticksUntilUpdate = 3;
+        } else if (elapsed >= SLOW_UPDATE_NS || dx * dx + dz * dz > FAST_MOVE_SQUARED) {
+            this.ticksUntilUpdate = 2;
         }
     }
 
@@ -396,10 +394,49 @@ public class RendererSchematicGlobal {
         destroyRendererSchematicChunks();
 
         this.renderBlocks = new RenderBlocks(schematic);
+        RendererSchematicChunk[][][] grid = new RendererSchematicChunk[height][length][width];
         for (int y = 0; y < height; y++) {
             for (int z = 0; z < length; z++) {
                 for (int x = 0; x < width; x++) {
-                    this.sortedRendererSchematicChunk.add(new RendererSchematicChunk(schematic, x, y, z));
+                    RendererSchematicChunk chunk = new RendererSchematicChunk(schematic, x, y, z);
+                    grid[y][z][x] = chunk;
+                    this.sortedRendererSchematicChunk.add(chunk);
+                }
+            }
+        }
+
+        for (TileEntity tile : schematic.getTileEntities()) {
+            int x = Math.floorDiv(tile.xCoord, Constants.SchematicChunk.WIDTH);
+            int y = Math.floorDiv(tile.yCoord, Constants.SchematicChunk.HEIGHT);
+            int z = Math.floorDiv(tile.zCoord, Constants.SchematicChunk.LENGTH);
+            if (x >= 0 && x < width && y >= 0 && y < height && z >= 0 && z < length) {
+                grid[y][z][x].addTileEntity(tile);
+            }
+        }
+        this.chunkGrid = grid;
+    }
+
+    /** Mark chunks intersecting an expanded update box in schematic-local coordinates. */
+    public void markBlocksForUpdate(int x0, int y0, int z0, int x1, int y1, int z1) {
+        RendererSchematicChunk[][][] grid = this.chunkGrid;
+        if (grid == null || x1 <= 0 || y1 <= 0 || z1 <= 0) {
+            return;
+        }
+
+        // Match AxisAlignedBB.intersectsWith: touching an upper face alone is not an intersection.
+        int minX = Math.max(0, x0) / Constants.SchematicChunk.WIDTH;
+        int minY = Math.max(0, y0) / Constants.SchematicChunk.HEIGHT;
+        int minZ = Math.max(0, z0) / Constants.SchematicChunk.LENGTH;
+        int maxX = Math.min(grid[0][0].length - 1, (x1 - 1) / Constants.SchematicChunk.WIDTH);
+        int maxY = Math.min(grid.length - 1, (y1 - 1) / Constants.SchematicChunk.HEIGHT);
+        int maxZ = Math.min(grid[0].length - 1, (z1 - 1) / Constants.SchematicChunk.LENGTH);
+        for (int y = minY; y <= maxY; y++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                for (int x = minX; x <= maxX; x++) {
+                    RendererSchematicChunk chunk = grid[y][z][x];
+                    if (!chunk.getDirty()) {
+                        chunk.setDirty();
+                    }
                 }
             }
         }
@@ -407,10 +444,14 @@ public class RendererSchematicGlobal {
 
     public void destroyRendererSchematicChunks() {
         this.renderBlocks = null;
-        while (!this.sortedRendererSchematicChunk.isEmpty()) {
-            this.sortedRendererSchematicChunk.remove(0)
-                .delete();
+        this.ticksUntilUpdate = 0;
+        this.chunkGrid = null;
+        this.visibleRendererSchematicChunk.clear();
+        for (RendererSchematicChunk chunk : this.sortedRendererSchematicChunk) {
+            chunk.delete();
         }
+        this.sortedRendererSchematicChunk.clear();
+        RenderHelper.destroyBuffers();
     }
 
     public void refresh() {

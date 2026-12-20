@@ -57,6 +57,12 @@ public class RenderHelper {
     private static int lineColorIndex = 0;
     private static int lineCount = 0;
 
+    // Vertex and color pointers must both remain valid until the corresponding glDrawArrays.
+    private static FloatBuffer quadVertices;
+    private static FloatBuffer quadColors;
+    private static FloatBuffer lineVertices;
+    private static FloatBuffer lineColors;
+
     private static final Vector3f vecZero = new Vector3f();
     private static final Vector3f vecSize = new Vector3f();
 
@@ -90,24 +96,34 @@ public class RenderHelper {
         quadSize = 0;
         quadVertexBuffer = null;
         quadColorBuffer = null;
+        quadVertices = null;
+        quadColors = null;
 
         lineSize = 0;
         lineVertexBuffer = null;
         lineColorBuffer = null;
+        lineVertices = null;
+        lineColors = null;
+    }
+
+    private static FloatBuffer copyToDirectBuffer(FloatBuffer buffer, float[] data, int used) {
+        if (buffer == null || buffer.capacity() < used) {
+            buffer = BufferUtils.createFloatBuffer(data.length);
+        }
+        buffer.clear();
+        buffer.put(data, 0, used);
+        buffer.flip();
+        return buffer;
     }
 
     public static FloatBuffer getQuadVertexBuffer() {
-        FloatBuffer buffer = BufferUtils.createFloatBuffer(quadVertexBuffer.length)
-            .put(quadVertexBuffer);
-        buffer.flip();
-        return buffer;
+        quadVertices = copyToDirectBuffer(quadVertices, quadVertexBuffer, quadVertexIndex);
+        return quadVertices;
     }
 
     public static FloatBuffer getQuadColorBuffer() {
-        FloatBuffer buffer = BufferUtils.createFloatBuffer(quadColorBuffer.length)
-            .put(quadColorBuffer);
-        buffer.flip();
-        return buffer;
+        quadColors = copyToDirectBuffer(quadColors, quadColorBuffer, quadColorIndex);
+        return quadColors;
     }
 
     public static int getQuadCount() {
@@ -115,17 +131,13 @@ public class RenderHelper {
     }
 
     public static FloatBuffer getLineVertexBuffer() {
-        FloatBuffer buffer = BufferUtils.createFloatBuffer(lineVertexBuffer.length)
-            .put(lineVertexBuffer);
-        buffer.flip();
-        return buffer;
+        lineVertices = copyToDirectBuffer(lineVertices, lineVertexBuffer, lineVertexIndex);
+        return lineVertices;
     }
 
     public static FloatBuffer getLineColorBuffer() {
-        FloatBuffer buffer = BufferUtils.createFloatBuffer(lineColorBuffer.length)
-            .put(lineColorBuffer);
-        buffer.flip();
-        return buffer;
+        lineColors = copyToDirectBuffer(lineColors, lineColorBuffer, lineColorIndex);
+        return lineColors;
     }
 
     public static int getLineCount() {
